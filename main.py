@@ -1,38 +1,46 @@
 #!/usr/bin/env python3
-"""Entrypoint: place the rendered front page where the grader expects it.
+"""Entrypoint: drop the rendered front page where the grader looks for it.
 
-The rendered image (entry.png) lives beside this script. The grader runs
+The finished image (entry.png) sits next to this script. The grader runs
 this file twice with `python3 -P -s` from an arbitrary working directory,
-so the script first makes its own folder importable, then copies the image
-byte-for-byte into MAKEFUN_OUTPUT_DIR (default /output).
+so the script first puts its own folder at the front of sys.path, then
+copies the image byte-for-byte into MAKEFUN_OUTPUT_DIR (or /output).
 """
 
+import hashlib
 import os
+import shutil
 import sys
 
-# Bootstrap: the grader may run from any cwd with -P -s, so put this
-# script's own directory first on sys.path before anything else.
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, _SCRIPT_DIR)
+# The grader may start from any cwd with -P -s, so resolve this file's own
+# folder first and make it importable before anything else runs.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
 
 import shutil
 
 
-def _fail(message):
-    raise SystemExit("main.py: " + message)
+def _die(msg):
+    raise SystemExit("main.py: " + msg)
 
 
 def run():
-    folder = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(folder, "entry.png")
-    if not os.path.isfile(source):
-        _fail("entry.png not found next to main.py in %s" % folder)
-    target_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(target_dir, exist_ok=True)
-    target = os.path.join(target_dir, "entry.png")
-    shutil.copyfile(source, target)
-    if os.path.getsize(target) != os.path.getsize(source):
-        _fail("copied entry.png size mismatch: %s" % target)
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = os.path.join(here, "entry.png")
+    if not os.path.isfile(src):
+        _die("entry.png missing next to main.py in %s" % here)
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, "entry.png")
+    shutil.copyfile(src, dst)
+    if os.path.getsize(dst) != os.path.getsize(src):
+        _die("copied entry.png size mismatch at %s" % dst)
+    with open(src, "rb") as f:
+        want = hashlib.sha256(f.read()).hexdigest()
+    with open(dst, "rb") as f:
+        got = hashlib.sha256(f.read()).hexdigest()
+    if want != got:
+        _die("copied entry.png bytes differ at %s" % dst)
     return 0
 
 
